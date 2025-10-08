@@ -154,7 +154,7 @@ const articleSchema = new mongoose.Schema(
 );
 
 // Indexes for better performance
-articleSchema.index({ slug: 1 });
+// REMOVED: articleSchema.index({ slug: 1 }); - duplicate of unique: true in schema
 articleSchema.index({ status: 1, publishedAt: -1 });
 articleSchema.index({ category: 1, status: 1 });
 articleSchema.index({ tags: 1 });

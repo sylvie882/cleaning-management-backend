@@ -185,12 +185,12 @@ const paymentSchema = new mongoose.Schema(
   }
 );
 
-
+// Indexes for better performance
 paymentSchema.index({ booking: 1 });
 paymentSchema.index({ status: 1 });
 paymentSchema.index({ paymentDate: -1 });
 paymentSchema.index({ "client.email": 1 });
-paymentSchema.index({ transactionId: 1 });
+// REMOVED: paymentSchema.index({ transactionId: 1 }); // Duplicate - already created by unique: true
 paymentSchema.index({ createdAt: -1 });
 
 // Virtual for payment age
