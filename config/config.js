@@ -3,17 +3,20 @@ require("dotenv").config();
 
 const config = {
   // Application
-  appName: process.env.COMPANY_NAME || "Sylvie Cleaning Services",
+  appName: "CleanPro Services",
   environment: process.env.NODE_ENV || "development",
-  port: process.env.PORT || 8000, // Changed to 8000
+  port: process.env.PORT || 5000,
 
   // URLs
-  frontendUrl: process.env.FRONTEND_URL || "https://www.sylviecleaningservices.com/",
-  dashboardUrl: process.env.DASHBOARD_URL || "https://www.sylviecleaningservices.com/",
+  frontendUrl:
+    process.env.FRONTEND_URL || "https://www.sylviecleaningservices.com/",
+  dashboardUrl:
+    process.env.DASHBOARD_URL ||
+    "https://www.sylviecleaningservices.com/dashboard",
 
   // Database
   database: {
-    uri: process.env.MONGODB_URI, // Changed to MONGODB_URI
+    uri: process.env.MONGO_URI,
     options: {
       useNewUrlParser: true,
       useUnifiedTopology: true,
@@ -22,29 +25,32 @@ const config = {
 
   // JWT
   jwt: {
-    secret: process.env.JWT_SECRET || "your-secure-jwt-secret-here",
+    secret: process.env.JWT_SECRET || "your-secret-key-for-development",
     expiresIn: process.env.JWT_LIFETIME || "30d",
   },
 
-  // Email Configuration - UPDATED
+  // Email Configuration
   email: {
-    service: process.env.EMAIL_SERVICE || "gmail", // Added service
     host: process.env.EMAIL_HOST || "smtp.gmail.com",
     port: parseInt(process.env.EMAIL_PORT || "587"),
     secure: process.env.EMAIL_SECURE === "true",
-    user: process.env.EMAIL_USER || "konganisylvia316@gmail.com", // Fixed: single user field
-    password: process.env.EMAIL_PASSWORD || "jzzk dipe frzo hztn", // Updated password
+    user: process.env.EMAIL_USER || "konganisylvia316@gmail.com",
+    user: process.env.EMAIL_USER || "noreply@cleanproservices.com",
+    password: process.env.EMAIL_PASSWORD || "jzzk dipe frzo hztn",
   },
 
-  // Company Email Addresses - UPDATED
+  // Company Email Addresses
   supportEmail: process.env.SUPPORT_EMAIL || "konganisylvia316@gmail.com",
-  headOfCleaningEmail: process.env.HEAD_OF_CLEANING_EMAIL || "konganisylvia316@gmail.com",
+  headOfCleaningEmail:
+    process.env.HEAD_OF_CLEANING_EMAIL || "konganisylvia316@gmail.com",
 
-  // Payment - UPDATED
+  // Payment
   payment: {
     paybillNumber: process.env.PAYBILL_NUMBER || "123456",
-    accountNumber: process.env.ACCOUNT_NUMBER || "CLEANPROac",
-    callbackUrl: process.env.PAYMENT_CALLBACK_URL || "http://localhost:8000/api/v1/payments/callback",
+    accountNumber: process.env.ACCOUNT_NUMBER || "CLEANPRO",
+    callbackUrl:
+      process.env.PAYMENT_CALLBACK_URL ||
+      "http://api.cleanproservices.com/api/v1/payments/callback",
   },
 
   // Service Types
