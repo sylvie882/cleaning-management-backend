@@ -1,278 +1,17 @@
+// services/email.service.js
 const nodemailer = require("nodemailer");
 const config = require("../config/config");
-const dns = require('dns').promises;
 
-// Enhanced network connectivity test
-const testNetworkConnectivity = async () => {
-  try {
-    await dns.resolve('smtp.gmail.com');
-    console.log('✓ Network connectivity to Gmail servers confirmed');
-    return true;
-  } catch (error) {
-    console.log('✗ Network connectivity issue:', error.message);
-    throw new Error(`Network connectivity issue: ${error.message}`);
-  }
-};
-
-// Enhanced email configuration with better error handling and multiple fallbacks
-const createTransporter = async () => {
-  const configs = [
-    // Primary: Gmail with App Password (port 587) - Enhanced settings
-    {
-      host: 'smtp.gmail.com',
-      port: 587,
-      secure: false, // TLS
-      requireTLS: true,
-      auth: {
-        user: config.email.user,
-        pass: config.email.password,
-      },
-      connectionTimeout: 30000,
-      socketTimeout: 30000,
-      greetingTimeout: 30000,
-      tls: {
-        rejectUnauthorized: false,
-        ciphers: 'TLSv1.2'
-      },
-      debug: false,
-      logger: false
-    },
-    // Fallback: Gmail with SSL (port 465)
-    {
-      host: 'smtp.gmail.com',
-      port: 465,
-      secure: true, // SSL
-      auth: {
-        user: config.email.user,
-        pass: config.email.password,
-      },
-      connectionTimeout: 30000,
-      socketTimeout: 30000,
-      greetingTimeout: 30000,
-      tls: {
-        rejectUnauthorized: false
-      }
-    },
-    // Fallback: Simple Gmail service config
-    {
-      service: 'gmail',
-      auth: {
-        user: config.email.user,
-        pass: config.email.password,
-      },
-      connectionTimeout: 30000,
-      socketTimeout: 30000
-    },
-    // Development fallback: Mailtrap or local SMTP
-    {
-      host: process.env.SMTP_HOST || 'smtp.gmail.com',
-      port: process.env.SMTP_PORT || 587,
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: {
-        user: process.env.SMTP_USER || config.email.user,
-        pass: process.env.SMTP_PASS || config.email.password,
-      },
-      connectionTimeout: 30000,
-      socketTimeout: 30000,
-      tls: {
-        rejectUnauthorized: false
-      }
-    }
-  ];
-
-  for (const [index, emailConfig] of configs.entries()) {
-    try {
-      const configType = emailConfig.port ? `Port ${emailConfig.port}` : 
-                        emailConfig.service ? `Service ${emailConfig.service}` : 
-                        'Custom SMTP';
-      console.log(`Testing email config ${index + 1}: ${configType}`);
-      
-      const transporter = nodemailer.createTransport(emailConfig);
-      
-      // Test the connection with timeout
-      await Promise.race([
-        transporter.verify(),
-        new Promise((_, reject) => 
-          setTimeout(() => reject(new Error('Connection timeout after 15s')), 15000)
-        )
-      ]);
-      
-      console.log(`✓ Email configuration ${index + 1} successful`);
-      return transporter;
-    } catch (error) {
-      console.log(`✗ Email configuration ${index + 1} failed:`, error.message);
-      
-      // If this is the last configuration, throw the error
-      if (index === configs.length - 1) {
-        throw new Error(`All email configurations failed. Last error: ${error.message}`);
-      }
-    }
-  }
-};
-
-let transporter;
-let emailEnabled = false;
-
-// Setup fallback transporter
-const setupFallbackTransporter = () => {
-  console.log('🔄 Setting up fallback email transporter...');
-  transporter = {
-    sendMail: async (mailOptions) => {
-      const previewText = mailOptions.text || 
-                         (mailOptions.html ? 
-                          mailOptions.html.replace(/<[^>]*>/g, '').substring(0, 150) + '...' : 
-                          'No content');
-      
-      console.log('📧 EMAIL (FALLBACK MODE - Not sent):', {
-        to: mailOptions.to,
-        subject: mailOptions.subject,
-        preview: previewText,
-        timestamp: new Date().toISOString()
-      });
-      
-      // Simulate successful send to prevent application errors
-      return { 
-        messageId: 'dummy-message-id-' + Date.now(), 
-        accepted: [mailOptions.to],
-        rejected: [],
-        envelope: { 
-          from: mailOptions.from || `"Sylvie Cleaning Services" <${config.email.user}>`, 
-          to: [mailOptions.to] 
-        },
-        response: '250 Fallback mode - email logged but not sent'
-      };
-    },
-    verify: async () => {
-      throw new Error('Email service unavailable - using fallback mode');
-    },
-    close: async () => {
-      console.log('Fallback transporter closed');
-    }
-  };
-  
-  emailEnabled = false;
-  console.log('⚠ Email service running in fallback mode - emails will be logged but not sent');
-};
-
-// Initialize transporter with retry and better error handling
-const initializeTransporter = async (maxRetries = 3) => {
-  for (let attempt = 1; attempt <= maxRetries; attempt++) {
-    try {
-      console.log(`\n📧 Initializing email transporter (attempt ${attempt}/${maxRetries})...`);
-      
-      // Test network connectivity first
-      await testNetworkConnectivity();
-      
-      transporter = await createTransporter();
-      emailEnabled = true;
-      console.log('✅ Email server is ready to send messages');
-      return true;
-    } catch (error) {
-      console.error(`❌ Email initialization attempt ${attempt} failed:`, error.message);
-      
-      if (attempt === maxRetries) {
-        console.error('🚨 All email initialization attempts failed. Using fallback mode.');
-        setupFallbackTransporter();
-        return false;
-      }
-      
-      // Wait before retrying with exponential backoff
-      const delay = Math.min(1000 * Math.pow(2, attempt), 10000);
-      console.log(`⏳ Retrying email initialization in ${delay}ms...`);
-      await new Promise(resolve => setTimeout(resolve, delay));
-    }
-  }
-};
-
-// Initialize on startup
-initializeTransporter().then(success => {
-  if (success) {
-    console.log('✅ Email service initialized successfully');
-  } else {
-    console.log('⚠️  Email service running in fallback mode - emails will be logged but not sent');
-  }
+// Configure transporter
+const transporter = nodemailer.createTransport({
+  host: config.email.host,
+  port: config.email.port,
+  secure: config.email.secure,
+  auth: {
+    user: config.email.user,
+    pass: config.email.password,
+  },
 });
-
-// Enhanced email function with better error handling
-const sendEmailWithRetry = async (mailOptions, maxRetries = 2) => {
-  if (!transporter) {
-    console.log('📧 Email transporter not initialized, attempting initialization...');
-    const initialized = await initializeTransporter(1); // Single retry for initialization
-    if (!initialized) {
-      console.log('📧 Using fallback mode for email sending');
-    }
-  }
-
-  // Add default from address if not provided
-  if (!mailOptions.from) {
-    mailOptions.from = `"Sylvie Cleaning Services" <${config.email.user}>`;
-  }
-
-  let retryCount = 0;
-  
-  while (retryCount < maxRetries) {
-    try {
-      const result = await transporter.sendMail(mailOptions);
-      
-      if (emailEnabled) {
-        console.log('✅ Email sent successfully to:', mailOptions.to);
-      } else {
-        console.log('📧 Email logged (fallback mode) to:', mailOptions.to);
-      }
-      
-      return result;
-    } catch (error) {
-      retryCount++;
-      console.log(`❌ Email attempt ${retryCount}/${maxRetries} failed for ${mailOptions.to}:`, error.message);
-      
-      // If it's an authentication error, no point in retrying
-      if (error.code === 'EAUTH') {
-        console.error('🔐 Email authentication failed. Check your email credentials.');
-        break;
-      }
-      
-      if (retryCount === maxRetries) {
-        console.error('🚨 All email attempts failed for:', mailOptions.to);
-        
-        // Log the error but don't break the application
-        const previewText = mailOptions.text || 
-                           (mailOptions.html ? 
-                            mailOptions.html.replace(/<[^>]*>/g, '').substring(0, 150) + '...' : 
-                            'No content');
-        
-        console.log('📧 Email content would have been:', {
-          to: mailOptions.to,
-          subject: mailOptions.subject,
-          preview: previewText
-        });
-        
-        // Return a dummy response to prevent application crashes
-        return { 
-          messageId: 'failed-message-id-' + Date.now(), 
-          accepted: [],
-          rejected: [mailOptions.to],
-          envelope: { 
-            from: mailOptions.from, 
-            to: [mailOptions.to] 
-          }
-        };
-      }
-      
-      // Wait before retrying with exponential backoff
-      const delay = Math.min(1000 * Math.pow(2, retryCount), 10000);
-      console.log(`⏳ Retrying email in ${delay}ms...`);
-      await new Promise(resolve => setTimeout(resolve, delay));
-      
-      // Try to reinitialize transporter if connection was lost
-      if (error.code === 'ECONNECTION' || error.code === 'ETIMEDOUT' || error.code === 'ESOCKET') {
-        console.log('🔄 Reinitializing email transporter due to connection error...');
-        await initializeTransporter(1); // Single retry for reinitialization
-      }
-    }
-  }
-  
-  return null;
-};
 
 // Send booking confirmation to client
 exports.sendBookingConfirmation = async (
@@ -286,9 +25,9 @@ exports.sendBookingConfirmation = async (
   const formattedDate = new Date(dateTime).toLocaleString();
 
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.user}>`,
+    from: `"sylviecleaningservices" <${config.email.user}>`,
     to: email,
-    subject: "Booking Confirmation - Sylvie Cleaning Services",
+    subject: "Booking Confirmation - sylviecleaningservices",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background-color: #4CAF50; color: white; padding: 20px; text-align: center;">
@@ -296,7 +35,7 @@ exports.sendBookingConfirmation = async (
         </div>
         <div style="padding: 20px;">
           <p>Hello ${name},</p>
-          <p>Thank you for choosing Sylvie Cleaning Services. Your booking has been received and is being processed.</p>
+          <p>Thank you for choosing sylviecleaningservices. Your booking has been received and is being processed.</p>
           
           <div style="background-color: #f8f8f8; padding: 15px; border-radius: 5px; margin: 20px 0;">
             <h3>Booking Details:</h3>
@@ -326,21 +65,21 @@ exports.sendBookingConfirmation = async (
           </div>
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
-          <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>&copy; ${new Date().getFullYear()} sylviecleaningservices. All rights reserved.</p>
         </div>
       </div>
     `,
   };
 
-  return sendEmailWithRetry(mailOptions);
+  return transporter.sendMail(mailOptions);
 };
 
 // Notify head of cleaning about new booking
 exports.notifyHeadOfCleaning = async (booking) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.user}>`,
-    to: config.headOfCleaningEmail,
-    subject: "New Booking Request - Sylvie Cleaning Services",
+    from: `"sylviecleaningservices" <${config.email.user}>`,
+    to: config.headOfCleaningEmail, // From config
+    subject: "New Booking Request - sylviecleaningservices",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background-color: #3f51b5; color: white; padding: 20px; text-align: center;">
@@ -377,7 +116,7 @@ exports.notifyHeadOfCleaning = async (booking) => {
     `,
   };
 
-  return sendEmailWithRetry(mailOptions);
+  return transporter.sendMail(mailOptions);
 };
 
 // Notify client of pre-visit schedule
@@ -391,9 +130,9 @@ exports.notifyClientOfPreVisit = async (
   const formattedDate = new Date(preVisitDate).toLocaleString();
 
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.user}>`,
+    from: `"sylviecleaningservices" <${config.email.user}>`,
     to: email,
-    subject: "Pre-Visit Scheduled - Sylvie Cleaning Services",
+    subject: "Pre-Visit Scheduled - sylviecleaningservices",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background-color: #2196F3; color: white; padding: 20px; text-align: center;">
@@ -423,13 +162,13 @@ exports.notifyClientOfPreVisit = async (
           </div>
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
-          <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>&copy; ${new Date().getFullYear()} sylviecleaningservices. All rights reserved.</p>
         </div>
       </div>
     `,
   };
 
-  return sendEmailWithRetry(mailOptions);
+  return transporter.sendMail(mailOptions);
 };
 
 // Send budget proposal after pre-visit
@@ -442,9 +181,9 @@ exports.sendBudgetProposal = async (
   token
 ) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.user}>`,
+    from: `"sylviecleaningservices" <${config.email.user}>`,
     to: email,
-    subject: "Cleaning Service Budget Proposal - Sylvie Cleaning Services",
+    subject: "Cleaning Service Budget Proposal - sylviecleaningservices",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background-color: #FF9800; color: white; padding: 20px; text-align: center;">
@@ -482,13 +221,13 @@ exports.sendBudgetProposal = async (
           <p style="margin-top: 20px;">If you have any questions or would like to discuss the proposal, please don't hesitate to contact us.</p>
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
-          <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>&copy; ${new Date().getFullYear()} sylviecleaningservices. All rights reserved.</p>
         </div>
       </div>
     `,
   };
 
-  return sendEmailWithRetry(mailOptions);
+  return transporter.sendMail(mailOptions);
 };
 
 // Notify client that budget was approved
@@ -500,7 +239,7 @@ exports.notifyBudgetApproved = async (
   budget
 ) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.user}>`,
+    from: `"sylviecleaningservices" <${config.email.user}>`,
     to: email,
     subject: "Budget Approved - Cleaning Service Confirmed",
     html: `
@@ -530,19 +269,19 @@ exports.notifyBudgetApproved = async (
           The Sylvie Cleaning Services Team</p>
         </div>
         <div style="background-color: #f5f5f5; padding: 20px; text-align: center; color: #666; font-size: 12px;">
-          <p>© ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>© ${new Date().getFullYear()} sylviecleaningservices. All rights reserved.</p>
         </div>
       </div>
     `,
   };
 
-  return sendEmailWithRetry(mailOptions);
+  return transporter.sendMail(mailOptions);
 };
 
 // Notify client that budget was rejected
 exports.notifyBudgetRejected = async (email, name, bookingId, serviceType) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.user}>`,
+    from: `"sylviecleaningservices" <${config.email.user}>`,
     to: email,
     subject: "Budget Rejected - Alternative Options Available",
     html: `
@@ -579,13 +318,13 @@ exports.notifyBudgetRejected = async (email, name, bookingId, serviceType) => {
           The Sylvie Cleaning Services Team</p>
         </div>
         <div style="background-color: #f5f5f5; padding: 20px; text-align: center; color: #666; font-size: 12px;">
-          <p>© ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>© ${new Date().getFullYear()} sylviecleaningservices. All rights reserved.</p>
         </div>
       </div>
     `,
   };
 
-  return sendEmailWithRetry(mailOptions);
+  return transporter.sendMail(mailOptions);
 };
 
 // Notify cleaner of assignment
@@ -593,9 +332,9 @@ exports.notifyCleanerOfAssignment = async (email, name, booking) => {
   const formattedDate = new Date(booking.preferredDateTime).toLocaleString();
 
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.user}>`,
+    from: `"sylviecleaningservices" <${config.email.user}>`,
     to: email,
-    subject: "New Cleaning Assignment - Sylvie Cleaning Services",
+    subject: "New Cleaning Assignment - sylviecleaningservices",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background-color: #673AB7; color: white; padding: 20px; text-align: center;">
@@ -628,22 +367,22 @@ exports.notifyCleanerOfAssignment = async (email, name, booking) => {
           </div>
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
-          <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>&copy; ${new Date().getFullYear()} sylviecleaningservices. All rights reserved.</p>
         </div>
       </div>
     `,
   };
 
-  return sendEmailWithRetry(mailOptions);
+  return transporter.sendMail(mailOptions);
 };
 
 // Request rating after service completion
 exports.requestRating = async (email, name, bookingId, serviceType, token) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.user}>`,
+    from: `"sylviecleaningservices" <${config.email.user}>`,
     to: email,
     subject:
-      "How Did We Do? Rate Your Cleaning Service - Sylvie Cleaning Services",
+      "How Did We Do? Rate Your Cleaning Service - sylviecleaningservices",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background-color: #009688; color: white; padding: 20px; text-align: center;">
@@ -651,7 +390,7 @@ exports.requestRating = async (email, name, bookingId, serviceType, token) => {
         </div>
         <div style="padding: 20px;">
           <p>Hello ${name},</p>
-          <p>Thank you for choosing Sylvie Cleaning Services. We hope you're satisfied with your recent ${serviceType} service.</p>
+          <p>Thank you for choosing sylviecleaningservices. We hope you're satisfied with your recent ${serviceType} service.</p>
           
           <p>We'd love to hear your feedback! Please take a moment to rate your experience:</p>
           
@@ -667,21 +406,21 @@ exports.requestRating = async (email, name, bookingId, serviceType, token) => {
           <p>If you have any questions or would like to book another service, please don't hesitate to contact us.</p>
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
-          <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>&copy; ${new Date().getFullYear()} sylviecleaningservices. All rights reserved.</p>
         </div>
       </div>
     `,
   };
 
-  return sendEmailWithRetry(mailOptions);
+  return transporter.sendMail(mailOptions);
 };
 
 // Thank you email for rating
 exports.sendRatingThankYou = async (email, name, rating) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.user}>`,
+    from: `"sylviecleaningservices" <${config.email.user}>`,
     to: email,
-    subject: "Thank You for Your Feedback - Sylvie Cleaning Services",
+    subject: "Thank You for Your Feedback - sylviecleaningservices",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background-color: #E91E63; color: white; padding: 20px; text-align: center;">
@@ -712,18 +451,17 @@ exports.sendRatingThankYou = async (email, name, rating) => {
               : `<p>We're always looking to improve. Your feedback helps us enhance our service quality for all customers.</p>`
           }
           
-          <p>Thank you for choosing Sylvie Cleaning Services. We look forward to serving you again in the future!</p>
+          <p>Thank you for choosing sylviecleaningservices. We look forward to serving you again in the future!</p>
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
-          <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>&copy; ${new Date().getFullYear()} sylviecleaningservices. All rights reserved.</p>
         </div>
       </div>
     `,
   };
 
-  return sendEmailWithRetry(mailOptions);
+  return transporter.sendMail(mailOptions);
 };
-
 // Send invoice receipt after payment
 exports.sendInvoiceReceipt = async (
   email,
@@ -740,9 +478,9 @@ exports.sendInvoiceReceipt = async (
   const formattedPaymentDate = new Date(paymentDate).toLocaleString();
 
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.user}>`,
+    from: `"sylviecleaningservices" <${config.email.user}>`,
     to: email,
-    subject: "Payment Receipt - Sylvie Cleaning Services",
+    subject: "Payment Receipt - sylviecleaningservices",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
         <div style="background-color: #607D8B; color: white; padding: 20px; text-align: center;">
@@ -803,21 +541,21 @@ exports.sendInvoiceReceipt = async (
           </div>
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
-          <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>&copy; ${new Date().getFullYear()} sylviecleaningservices. All rights reserved.</p>
           <p>This is an automatically generated receipt. Please keep it for your records.</p>
         </div>
       </div>
     `,
   };
 
-  return sendEmailWithRetry(mailOptions);
+  return transporter.sendMail(mailOptions);
 };
 
 // Notify head of cleaning about service completion
 exports.notifyHeadOfCleaningCompletion = async (booking) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.user}>`,
-    to: config.headOfCleaningEmail,
+    from: `"sylviecleaningservices" <${config.email.user}>`,
+    to: config.headOfCleaningEmail, // From config
     subject: "Service Completed - Client Rating Requested",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -853,28 +591,5 @@ exports.notifyHeadOfCleaningCompletion = async (booking) => {
     `,
   };
 
-  return sendEmailWithRetry(mailOptions);
-};
-
-// Test email function
-exports.testEmailConnection = async () => {
-  return await initializeTransporter();
-};
-
-// Get email service status
-exports.getEmailStatus = () => {
-  return {
-    enabled: emailEnabled,
-    status: emailEnabled ? 'Operational' : 'Fallback Mode',
-    message: emailEnabled 
-      ? 'Email service is ready to send messages' 
-      : 'Email service is in fallback mode - emails are logged but not sent',
-    timestamp: new Date().toISOString()
-  };
-};
-
-// Manual reinitialization function
-exports.reinitializeEmailService = async () => {
-  console.log('🔄 Manual email service reinitialization requested...');
-  return await initializeTransporter();
+  return transporter.sendMail(mailOptions);
 };
