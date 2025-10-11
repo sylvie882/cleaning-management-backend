@@ -1,109 +1,41 @@
-const nodemailer = require("nodemailer");
+const sgMail = require('@sendgrid/mail');
 const config = require("../config/config");
 
 class EmailService {
   constructor() {
-    this.transporter = null;
     this.isEnabled = false;
-    this.retryCount = 0;
-    this.maxRetries = 3;
-    this.initializeTransporter();
+    this.fromEmail = process.env.FROM_EMAIL || 'Sylvie Cleaning Services <noreply@sylviecleaningservices.com>';
+    this.initializeSendGrid();
   }
 
-  initializeTransporter() {
-    // Check if we have basic email configuration
-    if (!config.email.auth.user || !config.email.auth.pass) {
-      console.log('❌ Email service disabled: Missing email user or password');
-      console.log('💡 Please set EMAIL_USER and EMAIL_PASSWORD environment variables in Render');
+  initializeSendGrid() {
+    // Check if we have SendGrid API key
+    if (!process.env.SENDGRID_API_KEY) {
+      console.log('❌ SendGrid service disabled: Missing SENDGRID_API_KEY');
+      console.log('💡 Please set SENDGRID_API_KEY environment variable in Render');
       this.isEnabled = false;
       return;
     }
 
     try {
-      console.log('📧 Initializing email transporter...');
-      console.log('🔧 Using configuration:', {
-        host: config.email.host,
-        port: config.email.port,
-        secure: config.email.secure,
-        user: config.email.auth.user
-      });
-
-      this.transporter = nodemailer.createTransport({
-        host: config.email.host,
-        port: config.email.port,
-        secure: config.email.secure,
-        auth: {
-          user: config.email.auth.user,
-          pass: config.email.auth.pass,
-        },
-        connectionTimeout: config.email.connectionTimeout,
-        socketTimeout: config.email.socketTimeout,
-        greetingTimeout: config.email.greetingTimeout,
-        debug: config.email.debug,
-        logger: config.email.logger,
-        pool: config.email.pool,
-        maxConnections: config.email.maxConnections,
-        maxMessages: config.email.maxMessages,
-        tls: config.email.tls
-      });
-
-      this.verifyTransporter();
-    } catch (error) {
-      console.error('❌ Failed to initialize email transporter:', error.message);
-      this.isEnabled = false;
-    }
-  }
-
-  async verifyTransporter() {
-    if (!this.transporter) {
-      console.log('❌ No transporter available for verification');
-      this.isEnabled = false;
-      return;
-    }
-
-    try {
-      console.log('🔍 Verifying email transporter connection...');
-      await this.transporter.verify();
-      console.log('✅ Email transporter verified successfully!');
-      console.log('📧 Ready to send emails from:', config.email.auth.user);
+      console.log('📧 Initializing SendGrid email service...');
+      sgMail.setApiKey(process.env.SENDGRID_API_KEY);
       this.isEnabled = true;
-      this.retryCount = 0; // Reset retry count on success
+      console.log('✅ SendGrid email service initialized successfully!');
+      console.log('📧 Ready to send emails from:', this.fromEmail);
     } catch (error) {
-      console.error('❌ Email transporter verification failed:', error.message);
-      
-      // Provide specific troubleshooting tips based on error
-      if (error.code === 'EAUTH') {
-        console.log('💡 Authentication failed. Please check:');
-        console.log('   - Gmail App Password is correct');
-        console.log('   - 2-Factor Authentication is enabled');
-        console.log('   - App Password was generated for "Mail"');
-      } else if (error.code === 'ECONNECTION' || error.code === 'ETIMEDOUT') {
-        console.log('💡 Connection failed. Please check:');
-        console.log('   - Port 465 is not blocked');
-        console.log('   - Gmail SMTP server is accessible');
-        console.log('   - Network connectivity');
-      }
-      
+      console.error('❌ Failed to initialize SendGrid:', error.message);
       this.isEnabled = false;
-      this.retryCount++;
-      
-      // Try to reinitialize after a delay if we haven't exceeded max retries
-      if (this.retryCount < this.maxRetries) {
-        console.log(`🔄 Retrying initialization in 10 seconds... (${this.retryCount}/${this.maxRetries})`);
-        setTimeout(() => this.initializeTransporter(), 10000);
-      }
     }
   }
 
   async sendEmailWithRetry(mailOptions, retries = 5) {
-    // If email service is not enabled, try to reinitialize once
     if (!this.isEnabled) {
       console.log('🔄 Email service not enabled, attempting to reinitialize...');
-      await this.initializeTransporter();
+      this.initializeSendGrid();
       
-      // If still not enabled after reinitialization, throw meaningful error
       if (!this.isEnabled) {
-        const errorMsg = 'Email service is not available. Please check your email configuration in Render environment variables.';
+        const errorMsg = 'Email service is not available. Please check your SENDGRID_API_KEY environment variable.';
         console.error('❌', errorMsg);
         throw new Error(errorMsg);
       }
@@ -114,10 +46,17 @@ class EmailService {
         console.log(`📨 Attempt ${attempt}/${retries} to send email to: ${mailOptions.to}`);
         console.log(`📝 Subject: ${mailOptions.subject}`);
         
-        const result = await this.transporter.sendMail(mailOptions);
+        const msg = {
+          to: mailOptions.to,
+          from: this.fromEmail,
+          subject: mailOptions.subject,
+          html: mailOptions.html,
+        };
+
+        const result = await sgMail.send(msg);
         
         console.log(`✅ Email sent successfully to: ${mailOptions.to}`);
-        console.log(`📫 Message ID: ${result.messageId}`);
+        console.log(`📫 Status Code: ${result[0].statusCode}`);
         
         return result;
       } catch (error) {
@@ -139,8 +78,7 @@ class EmailService {
   // Method to manually reinitialize the service
   async reinitialize() {
     console.log('🔄 Manual reinitialization requested...');
-    this.retryCount = 0;
-    await this.initializeTransporter();
+    this.initializeSendGrid();
     return this.isEnabled;
   }
 }
@@ -153,7 +91,6 @@ const sendBookingConfirmation = async (email, name, bookingId, serviceType, date
   const formattedDate = new Date(dateTime).toLocaleString();
 
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: email,
     subject: "Booking Confirmation - Sylvie Cleaning Services",
     html: `
@@ -202,7 +139,6 @@ const sendBookingConfirmation = async (email, name, bookingId, serviceType, date
 // Notify head of cleaning about new booking
 const notifyHeadOfCleaning = async (booking) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: config.headOfCleaningEmail,
     subject: "New Booking Request - Sylvie Cleaning Services",
     html: `
@@ -241,7 +177,6 @@ const notifyClientOfPreVisit = async (email, name, bookingId, preVisitDate, toke
   const formattedDate = new Date(preVisitDate).toLocaleString();
 
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: email,
     subject: "Pre-Visit Scheduled - Sylvie Cleaning Services",
     html: `
@@ -282,7 +217,6 @@ const notifyClientOfPreVisit = async (email, name, bookingId, preVisitDate, toke
 // Send budget proposal after pre-visit
 const sendBudgetProposal = async (email, name, bookingId, serviceType, budget, token) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: email,
     subject: "Cleaning Service Budget Proposal - Sylvie Cleaning Services",
     html: `
@@ -329,7 +263,6 @@ const sendBudgetProposal = async (email, name, bookingId, serviceType, budget, t
 // Notify client that budget was approved
 const notifyBudgetApproved = async (email, name, bookingId, serviceType, budget) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: email,
     subject: "Budget Approved - Cleaning Service Confirmed",
     html: `
@@ -368,7 +301,6 @@ const notifyBudgetApproved = async (email, name, bookingId, serviceType, budget)
 // Notify client that budget was rejected
 const notifyBudgetRejected = async (email, name, bookingId, serviceType) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: email,
     subject: "Budget Rejected - Alternative Options Available",
     html: `
@@ -416,7 +348,6 @@ const notifyCleanerOfAssignment = async (email, name, booking) => {
   const formattedDate = new Date(booking.preferredDateTime).toLocaleString();
 
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: email,
     subject: "New Cleaning Assignment - Sylvie Cleaning Services",
     html: `
@@ -459,7 +390,6 @@ const notifyCleanerOfAssignment = async (email, name, booking) => {
 // Request rating after service completion
 const requestRating = async (email, name, bookingId, serviceType, token) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: email,
     subject: "How Did We Do? Rate Your Cleaning Service - Sylvie Cleaning Services",
     html: `
@@ -497,7 +427,6 @@ const requestRating = async (email, name, bookingId, serviceType, token) => {
 // Thank you email for rating
 const sendRatingThankYou = async (email, name, rating) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: email,
     subject: "Thank You for Your Feedback - Sylvie Cleaning Services",
     html: `
@@ -540,7 +469,6 @@ const sendInvoiceReceipt = async (email, name, bookingId, serviceType, invoiceNu
   const formattedPaymentDate = new Date(paymentDate).toLocaleString();
 
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: email,
     subject: "Payment Receipt - Sylvie Cleaning Services",
     html: `
@@ -605,7 +533,6 @@ const sendInvoiceReceipt = async (email, name, bookingId, serviceType, invoiceNu
 // Notify head of cleaning about service completion
 const notifyHeadOfCleaningCompletion = async (booking) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: config.headOfCleaningEmail,
     subject: "Service Completed - Client Rating Requested",
     html: `
@@ -642,7 +569,6 @@ const notifyHeadOfCleaningCompletion = async (booking) => {
 // Test email function
 const sendTestEmail = async (toEmail) => {
   const mailOptions = {
-    from: `"Sylvie Cleaning Services" <${config.email.auth.user}>`,
     to: toEmail,
     subject: "Test Email - Sylvie Cleaning Services",
     html: `
@@ -683,6 +609,6 @@ module.exports = {
   notifyHeadOfCleaningCompletion,
   sendTestEmail,
   getEmailStatus: () => emailService.isEnabled,
-  testEmailConnection: () => emailService.verifyTransporter(),
+  testEmailConnection: () => emailService.reinitialize(),
   reinitializeEmailService: () => emailService.reinitialize(),
 };
