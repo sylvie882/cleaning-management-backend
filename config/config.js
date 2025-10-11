@@ -1,4 +1,3 @@
-// config/config.js
 require("dotenv").config();
 
 const config = {
@@ -29,14 +28,15 @@ const config = {
     expiresIn: process.env.JWT_LIFETIME || "30d",
   },
 
-  // Email Configuration
+  // Email Configuration - CORRECTED
   email: {
     host: process.env.EMAIL_HOST || "smtp.gmail.com",
     port: parseInt(process.env.EMAIL_PORT || "587"),
-    secure: process.env.EMAIL_SECURE === "true",
+    secure: process.env.EMAIL_SECURE === "true", // false for port 587
     user: process.env.EMAIL_USER || "konganisylvia316@gmail.com",
-    user: process.env.EMAIL_USER || "noreply@cleanproservices.com",
     password: process.env.EMAIL_PASSWORD || "jzzk dipe frzo hztn",
+    connectionTimeout: 10000, // 10 seconds
+    socketTimeout: 15000, // 15 seconds
   },
 
   // Company Email Addresses

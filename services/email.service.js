@@ -1,17 +1,53 @@
-// services/email.service.js
 const nodemailer = require("nodemailer");
 const config = require("../config/config");
 
-// Configure transporter
+// Configure transporter with enhanced settings
 const transporter = nodemailer.createTransport({
   host: config.email.host,
   port: config.email.port,
-  secure: config.email.secure,
+  secure: config.email.secure, // Use false for port 587
   auth: {
     user: config.email.user,
     pass: config.email.password,
   },
+  // Enhanced connection settings
+  connectionTimeout: config.email.connectionTimeout || 10000, // 10 seconds
+  socketTimeout: config.email.socketTimeout || 15000, // 15 seconds
+  greetingTimeout: 5000, // 5 seconds
+  retryDelay: 1000, // 1 second between retries
+  debug: config.environment === 'development', // Enable debug in development
+  logger: config.environment === 'development' // Enable logger in development
 });
+
+// Verify transporter configuration
+transporter.verify(function (error, success) {
+  if (error) {
+    console.log('Email transporter verification failed:', error);
+  } else {
+    console.log('Email transporter is ready to send messages');
+  }
+});
+
+// Enhanced email sending function with retry logic
+const sendEmailWithRetry = async (mailOptions, retries = 3) => {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      console.log(`Attempt ${attempt} to send email to: ${mailOptions.to}`);
+      const result = await transporter.sendMail(mailOptions);
+      console.log(`Email sent successfully to: ${mailOptions.to}`);
+      return result;
+    } catch (error) {
+      console.error(`Attempt ${attempt} failed:`, error.message);
+      
+      if (attempt === retries) {
+        throw new Error(`Failed to send email after ${retries} attempts: ${error.message}`);
+      }
+      
+      // Wait before retrying (exponential backoff)
+      await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+    }
+  }
+};
 
 // Send booking confirmation to client
 exports.sendBookingConfirmation = async (
@@ -71,14 +107,14 @@ exports.sendBookingConfirmation = async (
     `,
   };
 
-  return transporter.sendMail(mailOptions);
+  return sendEmailWithRetry(mailOptions);
 };
 
 // Notify head of cleaning about new booking
 exports.notifyHeadOfCleaning = async (booking) => {
   const mailOptions = {
     from: `"sylviecleaningservices" <${config.email.user}>`,
-    to: config.headOfCleaningEmail, // From config
+    to: config.headOfCleaningEmail,
     subject: "New Booking Request - sylviecleaningservices",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -116,7 +152,7 @@ exports.notifyHeadOfCleaning = async (booking) => {
     `,
   };
 
-  return transporter.sendMail(mailOptions);
+  return sendEmailWithRetry(mailOptions);
 };
 
 // Notify client of pre-visit schedule
@@ -168,7 +204,7 @@ exports.notifyClientOfPreVisit = async (
     `,
   };
 
-  return transporter.sendMail(mailOptions);
+  return sendEmailWithRetry(mailOptions);
 };
 
 // Send budget proposal after pre-visit
@@ -227,7 +263,7 @@ exports.sendBudgetProposal = async (
     `,
   };
 
-  return transporter.sendMail(mailOptions);
+  return sendEmailWithRetry(mailOptions);
 };
 
 // Notify client that budget was approved
@@ -275,7 +311,7 @@ exports.notifyBudgetApproved = async (
     `,
   };
 
-  return transporter.sendMail(mailOptions);
+  return sendEmailWithRetry(mailOptions);
 };
 
 // Notify client that budget was rejected
@@ -324,7 +360,7 @@ exports.notifyBudgetRejected = async (email, name, bookingId, serviceType) => {
     `,
   };
 
-  return transporter.sendMail(mailOptions);
+  return sendEmailWithRetry(mailOptions);
 };
 
 // Notify cleaner of assignment
@@ -373,7 +409,7 @@ exports.notifyCleanerOfAssignment = async (email, name, booking) => {
     `,
   };
 
-  return transporter.sendMail(mailOptions);
+  return sendEmailWithRetry(mailOptions);
 };
 
 // Request rating after service completion
@@ -412,7 +448,7 @@ exports.requestRating = async (email, name, bookingId, serviceType, token) => {
     `,
   };
 
-  return transporter.sendMail(mailOptions);
+  return sendEmailWithRetry(mailOptions);
 };
 
 // Thank you email for rating
@@ -460,8 +496,9 @@ exports.sendRatingThankYou = async (email, name, rating) => {
     `,
   };
 
-  return transporter.sendMail(mailOptions);
+  return sendEmailWithRetry(mailOptions);
 };
+
 // Send invoice receipt after payment
 exports.sendInvoiceReceipt = async (
   email,
@@ -548,14 +585,14 @@ exports.sendInvoiceReceipt = async (
     `,
   };
 
-  return transporter.sendMail(mailOptions);
+  return sendEmailWithRetry(mailOptions);
 };
 
 // Notify head of cleaning about service completion
 exports.notifyHeadOfCleaningCompletion = async (booking) => {
   const mailOptions = {
     from: `"sylviecleaningservices" <${config.email.user}>`,
-    to: config.headOfCleaningEmail, // From config
+    to: config.headOfCleaningEmail,
     subject: "Service Completed - Client Rating Requested",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -591,5 +628,17 @@ exports.notifyHeadOfCleaningCompletion = async (booking) => {
     `,
   };
 
-  return transporter.sendMail(mailOptions);
+  return sendEmailWithRetry(mailOptions);
+};
+
+// Test email connection
+exports.testEmailConnection = async () => {
+  try {
+    await transporter.verify();
+    console.log('Email server connection verified successfully');
+    return true;
+  } catch (error) {
+    console.error('Email server connection failed:', error);
+    return false;
+  }
 };
