@@ -6,10 +6,9 @@ const config = {
   environment: process.env.NODE_ENV || "development",
   port: process.env.PORT || 5000,
 
-  // URLs - Update for Render
+  // URLs
   frontendUrl: process.env.FRONTEND_URL || "https://www.sylviecleaningservices.com",
   dashboardUrl: process.env.DASHBOARD_URL || "https://www.sylviecleaningservices.com/dashboard",
-  backendUrl: process.env.BACKEND_URL || "https://cleaning-management-backend.onrender.com",
 
   // Database
   database: {
@@ -26,28 +25,37 @@ const config = {
     expiresIn: process.env.JWT_LIFETIME || "30d",
   },
 
-  // Email Configuration - Enhanced for Production
+  // Email Configuration - UPDATED FOR RENDER
   email: {
     host: process.env.EMAIL_HOST || "smtp.gmail.com",
-    port: parseInt(process.env.EMAIL_PORT || "587"),
-    secure: process.env.EMAIL_SECURE === "true",
-    user: process.env.EMAIL_USER,
-    password: process.env.EMAIL_PASSWORD,
-    connectionTimeout: 30000, // 30 seconds for production
-    socketTimeout: 45000, // 45 seconds for production
-    retryDelay: 2000, // 2 seconds between retries
-    maxRetries: 5, // More retries for production
+    port: parseInt(process.env.EMAIL_PORT || "465"), // Use 465 for SSL
+    secure: process.env.EMAIL_SECURE === "true" || true, // true for SSL
+    auth: {
+      user: process.env.EMAIL_USER,
+      pass: process.env.EMAIL_PASSWORD,
+    },
+    // Enhanced settings for Render
+    connectionTimeout: 60000, // 60 seconds
+    socketTimeout: 60000, // 60 seconds
+    greetingTimeout: 30000, // 30 seconds
+    retryDelay: 5000, // 5 seconds
+    debug: true, // Enable debug to see what's happening
+    logger: true,
+    // Pool configuration
+    pool: true,
+    maxConnections: 3,
+    maxMessages: 100,
   },
 
   // Company Email Addresses
   supportEmail: process.env.SUPPORT_EMAIL,
   headOfCleaningEmail: process.env.HEAD_OF_CLEANING_EMAIL,
 
-  // Payment - Update callback URL for production
+  // Payment
   payment: {
     paybillNumber: process.env.PAYBILL_NUMBER,
     accountNumber: process.env.ACCOUNT_NUMBER,
-    callbackUrl: process.env.PAYMENT_CALLBACK_URL || "https://cleaning-management-backend.onrender.com/api/v1/payments/callback",
+    callbackUrl: process.env.PAYMENT_CALLBACK_URL || "https://your-app-name.onrender.com/api/v1/payments/callback",
   },
 
   // Service Types
