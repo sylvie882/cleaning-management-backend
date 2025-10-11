@@ -6,12 +6,10 @@ const config = {
   environment: process.env.NODE_ENV || "development",
   port: process.env.PORT || 5000,
 
-  // URLs
-  frontendUrl:
-    process.env.FRONTEND_URL || "https://www.sylviecleaningservices.com/",
-  dashboardUrl:
-    process.env.DASHBOARD_URL ||
-    "https://www.sylviecleaningservices.com/dashboard",
+  // URLs - Update for Render
+  frontendUrl: process.env.FRONTEND_URL || "https://www.sylviecleaningservices.com",
+  dashboardUrl: process.env.DASHBOARD_URL || "https://www.sylviecleaningservices.com/dashboard",
+  backendUrl: process.env.BACKEND_URL || "https://cleaning-management-backend.onrender.com",
 
   // Database
   database: {
@@ -24,33 +22,32 @@ const config = {
 
   // JWT
   jwt: {
-    secret: process.env.JWT_SECRET || "your-secret-key-for-development",
+    secret: process.env.JWT_SECRET,
     expiresIn: process.env.JWT_LIFETIME || "30d",
   },
 
-  // Email Configuration - CORRECTED
+  // Email Configuration - Enhanced for Production
   email: {
     host: process.env.EMAIL_HOST || "smtp.gmail.com",
     port: parseInt(process.env.EMAIL_PORT || "587"),
-    secure: process.env.EMAIL_SECURE === "true", // false for port 587
-    user: process.env.EMAIL_USER || "konganisylvia316@gmail.com",
-    password: process.env.EMAIL_PASSWORD || "jzzk dipe frzo hztn",
-    connectionTimeout: 10000, // 10 seconds
-    socketTimeout: 15000, // 15 seconds
+    secure: process.env.EMAIL_SECURE === "true",
+    user: process.env.EMAIL_USER,
+    password: process.env.EMAIL_PASSWORD,
+    connectionTimeout: 30000, // 30 seconds for production
+    socketTimeout: 45000, // 45 seconds for production
+    retryDelay: 2000, // 2 seconds between retries
+    maxRetries: 5, // More retries for production
   },
 
   // Company Email Addresses
-  supportEmail: process.env.SUPPORT_EMAIL || "konganisylvia316@gmail.com",
-  headOfCleaningEmail:
-    process.env.HEAD_OF_CLEANING_EMAIL || "konganisylvia316@gmail.com",
+  supportEmail: process.env.SUPPORT_EMAIL,
+  headOfCleaningEmail: process.env.HEAD_OF_CLEANING_EMAIL,
 
-  // Payment
+  // Payment - Update callback URL for production
   payment: {
-    paybillNumber: process.env.PAYBILL_NUMBER || "123456",
-    accountNumber: process.env.ACCOUNT_NUMBER || "CLEANPRO",
-    callbackUrl:
-      process.env.PAYMENT_CALLBACK_URL ||
-      "http://api.cleanproservices.com/api/v1/payments/callback",
+    paybillNumber: process.env.PAYBILL_NUMBER,
+    accountNumber: process.env.ACCOUNT_NUMBER,
+    callbackUrl: process.env.PAYMENT_CALLBACK_URL || "https://cleaning-management-backend.onrender.com/api/v1/payments/callback",
   },
 
   // Service Types

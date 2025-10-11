@@ -1,50 +1,62 @@
 const nodemailer = require("nodemailer");
 const config = require("../config/config");
 
-// Configure transporter with enhanced settings
+// Enhanced transporter configuration for production
 const transporter = nodemailer.createTransport({
   host: config.email.host,
   port: config.email.port,
-  secure: config.email.secure, // Use false for port 587
+  secure: config.email.secure,
   auth: {
     user: config.email.user,
     pass: config.email.password,
   },
-  // Enhanced connection settings
-  connectionTimeout: config.email.connectionTimeout || 10000, // 10 seconds
-  socketTimeout: config.email.socketTimeout || 15000, // 15 seconds
-  greetingTimeout: 5000, // 5 seconds
-  retryDelay: 1000, // 1 second between retries
-  debug: config.environment === 'development', // Enable debug in development
-  logger: config.environment === 'development' // Enable logger in development
+  // Production-optimized settings
+  connectionTimeout: config.email.connectionTimeout || 30000,
+  socketTimeout: config.email.socketTimeout || 45000,
+  greetingTimeout: 10000,
+  retryDelay: config.email.retryDelay || 2000,
+  debug: config.environment === 'development',
+  logger: config.environment === 'development',
+  // Additional production settings
+  pool: true, // Use connection pooling
+  maxConnections: 5, // Maximum number of connections in pool
+  maxMessages: 100, // Maximum messages per connection
+  rateDelta: 1000, // Rate limiting
+  rateLimit: 5 // Maximum messages per rateDelta
 });
 
-// Verify transporter configuration
+// Verify transporter configuration on startup
 transporter.verify(function (error, success) {
   if (error) {
     console.log('Email transporter verification failed:', error);
   } else {
-    console.log('Email transporter is ready to send messages');
+    console.log('✅ Email transporter is ready to send messages');
+    console.log(`📧 Using email: ${config.email.user}`);
+    console.log(`🌐 Environment: ${config.environment}`);
   }
 });
 
-// Enhanced email sending function with retry logic
-const sendEmailWithRetry = async (mailOptions, retries = 3) => {
+// Enhanced email sending function with production retry logic
+const sendEmailWithRetry = async (mailOptions, retries = config.email.maxRetries || 5) => {
   for (let attempt = 1; attempt <= retries; attempt++) {
     try {
-      console.log(`Attempt ${attempt} to send email to: ${mailOptions.to}`);
+      console.log(`📨 Attempt ${attempt} to send email to: ${mailOptions.to}`);
       const result = await transporter.sendMail(mailOptions);
-      console.log(`Email sent successfully to: ${mailOptions.to}`);
+      console.log(`✅ Email sent successfully to: ${mailOptions.to}`);
+      console.log(`📫 Message ID: ${result.messageId}`);
       return result;
     } catch (error) {
-      console.error(`Attempt ${attempt} failed:`, error.message);
+      console.error(`❌ Attempt ${attempt} failed:`, error.message);
       
       if (attempt === retries) {
+        console.error(`💥 Failed to send email after ${retries} attempts to: ${mailOptions.to}`);
         throw new Error(`Failed to send email after ${retries} attempts: ${error.message}`);
       }
       
-      // Wait before retrying (exponential backoff)
-      await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+      // Exponential backoff with jitter
+      const delay = config.email.retryDelay * Math.pow(2, attempt - 1) + Math.random() * 1000;
+      console.log(`⏳ Retrying in ${Math.round(delay/1000)} seconds...`);
+      await new Promise(resolve => setTimeout(resolve, delay));
     }
   }
 };
@@ -635,10 +647,50 @@ exports.notifyHeadOfCleaningCompletion = async (booking) => {
 exports.testEmailConnection = async () => {
   try {
     await transporter.verify();
-    console.log('Email server connection verified successfully');
+    console.log('✅ Email server connection verified successfully');
     return true;
   } catch (error) {
-    console.error('Email server connection failed:', error);
+    console.error('❌ Email server connection failed:', error);
     return false;
   }
+};
+
+// Get email status
+exports.getEmailStatus = () => {
+  return {
+    isVerified: transporter.isVerified,
+    pool: transporter.pool,
+    environment: config.environment,
+    emailUser: config.email.user,
+    maxRetries: config.email.maxRetries || 5
+  };
+};
+
+// Send test email
+exports.sendTestEmail = async (toEmail) => {
+  const mailOptions = {
+    from: `"sylviecleaningservices" <${config.email.user}>`,
+    to: toEmail,
+    subject: "Test Email - Sylvie Cleaning Services",
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <div style="background-color: #4CAF50; color: white; padding: 20px; text-align: center;">
+          <h1>Test Email Successful!</h1>
+        </div>
+        <div style="padding: 20px;">
+          <p>Hello,</p>
+          <p>This is a test email from Sylvie Cleaning Services backend system.</p>
+          <p>If you're receiving this, your email configuration is working correctly!</p>
+          <p><strong>Environment:</strong> ${config.environment}</p>
+          <p><strong>Timestamp:</strong> ${new Date().toLocaleString()}</p>
+          <p><strong>Backend URL:</strong> ${config.backendUrl || 'Not set'}</p>
+        </div>
+        <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
+          <p>&copy; ${new Date().getFullYear()} sylviecleaningservices. All rights reserved.</p>
+        </div>
+      </div>
+    `,
+  };
+
+  return sendEmailWithRetry(mailOptions);
 };
