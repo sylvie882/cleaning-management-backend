@@ -1,13 +1,5 @@
+// config/config.js
 require("dotenv").config();
-
-// Validate required environment variables
-const requiredEnvVars = ['MONGO_URI', 'JWT_SECRET', 'EMAIL_USER', 'EMAIL_PASSWORD'];
-const missingEnvVars = requiredEnvVars.filter(envVar => !process.env[envVar]);
-
-if (missingEnvVars.length > 0 && process.env.NODE_ENV === 'production') {
-  console.error('❌ Missing required environment variables:', missingEnvVars);
-  console.error('💡 Please set these in your Render environment variables');
-}
 
 const config = {
   // Application
@@ -16,8 +8,11 @@ const config = {
   port: process.env.PORT || 5000,
 
   // URLs
-  frontendUrl: process.env.FRONTEND_URL || "https://www.sylviecleaningservices.com",
-  dashboardUrl: process.env.DASHBOARD_URL || "https://www.sylviecleaningservices.com/dashboard",
+  frontendUrl:
+    process.env.FRONTEND_URL || "https://www.sylviecleaningservices.com/",
+  dashboardUrl:
+    process.env.DASHBOARD_URL ||
+    "https://www.sylviecleaningservices.com/dashboard",
 
   // Database
   database: {
@@ -30,39 +25,32 @@ const config = {
 
   // JWT
   jwt: {
-    secret: process.env.JWT_SECRET,
+    secret: process.env.JWT_SECRET || "your-secret-key-for-development",
     expiresIn: process.env.JWT_LIFETIME || "30d",
   },
 
-  // Email Configuration - UPDATED WITH FALLBACKS
+  // Email Configuration
   email: {
     host: process.env.EMAIL_HOST || "smtp.gmail.com",
-    port: parseInt(process.env.EMAIL_PORT || "465"),
-    secure: process.env.EMAIL_SECURE === "true" || false, // false for port 587
-    auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASSWORD,
-    },
-    connectionTimeout: 60000,
-    socketTimeout: 60000,
-    greetingTimeout: 30000,
-    retryDelay: 5000,
-    debug: process.env.NODE_ENV !== 'production',
-    logger: process.env.NODE_ENV !== 'production',
-    pool: true,
-    maxConnections: 3,
-    maxMessages: 100,
+    port: parseInt(process.env.EMAIL_PORT || "587"),
+    secure: process.env.EMAIL_SECURE === "true",
+    user: process.env.EMAIL_USER || "omondijeff88@gmail.com",
+    user: process.env.EMAIL_USER || "noreply@cleanproservices.com",
+    password: process.env.EMAIL_PASSWORD || "fugh joea gdoc cpzs",
   },
 
   // Company Email Addresses
-  supportEmail: process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
-  headOfCleaningEmail: process.env.HEAD_OF_CLEANING_EMAIL || process.env.EMAIL_USER,
+  supportEmail: process.env.SUPPORT_EMAIL || "omondijeff88@gmail.com",
+  headOfCleaningEmail:
+    process.env.HEAD_OF_CLEANING_EMAIL || "omondijeff88@gmail.com",
 
   // Payment
   payment: {
-    paybillNumber: process.env.PAYBILL_NUMBER,
-    accountNumber: process.env.ACCOUNT_NUMBER,
-    callbackUrl: process.env.PAYMENT_CALLBACK_URL || "https://cleaning-management-backend.onrender.com/api/v1/payments/callback",
+    paybillNumber: process.env.PAYBILL_NUMBER || "123456",
+    accountNumber: process.env.ACCOUNT_NUMBER || "CLEANPRO",
+    callbackUrl:
+      process.env.PAYMENT_CALLBACK_URL ||
+      "http://api.cleanproservices.com/api/v1/payments/callback",
   },
 
   // Service Types
@@ -90,12 +78,5 @@ const config = {
     CANCELLED: "cancelled",
   },
 };
-
-// Log email configuration status
-console.log('📧 Email Configuration Status:');
-console.log('   User:', config.email.auth.user ? '✅ Set' : '❌ Missing');
-console.log('   Password:', config.email.auth.pass ? '✅ Set' : '❌ Missing');
-console.log('   Host:', config.email.host);
-console.log('   Port:', config.email.port);
 
 module.exports = config;
