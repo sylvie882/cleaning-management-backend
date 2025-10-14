@@ -1,20 +1,26 @@
-// config/config.js
+// Load environment variables from .env
 require("dotenv").config();
 
 const config = {
-  // Application
+  // ---------------------------------------------------
+  // 🏗️ Application
+  // ---------------------------------------------------
   appName: "CleanPro Services",
   environment: process.env.NODE_ENV || "development",
   port: process.env.PORT || 5000,
 
-  // URLs
+  // ---------------------------------------------------
+  // 🌐 URLs
+  // ---------------------------------------------------
   frontendUrl:
     process.env.FRONTEND_URL || "https://www.sylviecleaningservices.com/",
   dashboardUrl:
     process.env.DASHBOARD_URL ||
     "https://www.sylviecleaningservices.com/dashboard",
 
-  // Database
+  // ---------------------------------------------------
+  // 🗄️ Database
+  // ---------------------------------------------------
   database: {
     uri: process.env.MONGO_URI,
     options: {
@@ -23,37 +29,46 @@ const config = {
     },
   },
 
-  // JWT
+  // ---------------------------------------------------
+  // 🔐 JWT Configuration
+  // ---------------------------------------------------
   jwt: {
     secret: process.env.JWT_SECRET || "your-secret-key-for-development",
     expiresIn: process.env.JWT_LIFETIME || "30d",
   },
 
-  // Email Configuration
+  // ---------------------------------------------------
+  // 📧 Email Configuration
+  // ---------------------------------------------------
   email: {
     host: process.env.EMAIL_HOST || "smtp.gmail.com",
-    port: parseInt(process.env.EMAIL_PORT || "587"),
-    secure: process.env.EMAIL_SECURE === "true",
+    port: parseInt(process.env.EMAIL_PORT || "587", 10),
+    secure: process.env.EMAIL_SECURE === "true" || false, // false for STARTTLS (port 587)
     user: process.env.EMAIL_USER || "omondijeff88@gmail.com",
-    user: process.env.EMAIL_USER || "noreply@cleanproservices.com",
     password: process.env.EMAIL_PASSWORD || "fugh joea gdoc cpzs",
   },
 
-  // Company Email Addresses
-  supportEmail: process.env.SUPPORT_EMAIL || "omondijeff88@gmail.com",
+  // ---------------------------------------------------
+  // 🏢 Company Email Addresses
+  // ---------------------------------------------------
+  supportEmail: process.env.SUPPORT_EMAIL || "support@cleanproservices.com",
   headOfCleaningEmail:
-    process.env.HEAD_OF_CLEANING_EMAIL || "omondijeff88@gmail.com",
+    process.env.HEAD_OF_CLEANING_EMAIL || "headcleaning@cleanproservices.com",
 
-  // Payment
+  // ---------------------------------------------------
+  // 💳 Payment Configuration
+  // ---------------------------------------------------
   payment: {
     paybillNumber: process.env.PAYBILL_NUMBER || "123456",
     accountNumber: process.env.ACCOUNT_NUMBER || "CLEANPRO",
     callbackUrl:
       process.env.PAYMENT_CALLBACK_URL ||
-      "http://api.cleanproservices.com/api/v1/payments/callback",
+      "https://api.cleanproservices.com/api/v1/payments/callback",
   },
 
-  // Service Types
+  // ---------------------------------------------------
+  // 🧹 Service Types
+  // ---------------------------------------------------
   serviceTypes: [
     "Residential Cleaning",
     "Office Cleaning",
@@ -65,7 +80,9 @@ const config = {
     "Event Cleaning",
   ],
 
-  // Booking Status Values
+  // ---------------------------------------------------
+  // 📅 Booking Status Values
+  // ---------------------------------------------------
   bookingStatuses: {
     PENDING: "pending",
     PREVISIT_SCHEDULED: "previsit_scheduled",
