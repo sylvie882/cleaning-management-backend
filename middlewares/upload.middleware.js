@@ -1,44 +1,26 @@
-const multer = require("multer");
-const path = require("path");
-const fs = require("fs");
+// middlewares/upload.middleware.js
+const multer = require('multer');
+const { storage } = require('../config/cloudinary.config');
 
-// Ensure uploads directory exists with proper structure
-const uploadsDir = path.join(__dirname, "../uploads");
-const servicesDir = path.join(uploadsDir, "services");
-
-// Create directories if they don't exist
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-if (!fs.existsSync(servicesDir)) {
-  fs.mkdirSync(servicesDir, { recursive: true });
-}
-
-// Configure multer for image uploads
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    // Store in services subdirectory to match frontend expectations
-    cb(null, servicesDir);
-  },
-  filename: function (req, file, cb) {
-    // Generate unique filename with timestamp
-    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    const ext = path.extname(file.originalname);
-    cb(null, "service-" + uniqueSuffix + ext);
-  },
-});
-
-// File filter to only allow images
+// File filter function
 const fileFilter = (req, file, cb) => {
-  // Check file type
-  if (file.mimetype.startsWith("image/")) {
+  console.log('🔍 File filter checking:', {
+    originalname: file.originalname,
+    mimetype: file.mimetype,
+    size: file.size
+  });
+
+  // Check if file is an image
+  if (file.mimetype.startsWith('image/')) {
+    console.log('✅ File accepted:', file.originalname);
     cb(null, true);
   } else {
-    cb(new Error("Only image files are allowed!"), false);
+    console.log('❌ File rejected (not an image):', file.originalname);
+    cb(new Error('Only image files are allowed!'), false);
   }
 };
 
-// Configure multer
+// Create multer instance with Cloudinary storage
 const upload = multer({
   storage: storage,
   fileFilter: fileFilter,
@@ -47,43 +29,47 @@ const upload = multer({
   },
 });
 
-// Middleware for single image upload
-const uploadSingleImage = upload.single("image");
+// Single file upload middleware
+const uploadSingleImage = upload.single('image');
 
-// Middleware for multiple image uploads
-const uploadMultipleImages = upload.array("images", 10); // Max 10 images
+// Multiple files upload middleware
+const uploadMultipleImages = upload.array('images', 10); // Max 10 files
 
 // Error handling middleware
 const handleUploadError = (error, req, res, next) => {
   if (error instanceof multer.MulterError) {
-    if (error.code === "LIMIT_FILE_SIZE") {
+    console.error('Multer Error:', error.code, error.message);
+    
+    if (error.code === 'LIMIT_FILE_SIZE') {
       return res.status(400).json({
         success: false,
-        message: "File too large. Maximum size is 5MB.",
+        message: 'File too large. Maximum size is 5MB.',
       });
     }
-    if (error.code === "LIMIT_FILE_COUNT") {
+    if (error.code === 'LIMIT_FILE_COUNT') {
       return res.status(400).json({
         success: false,
-        message: "Too many files. Maximum is 10 images.",
+        message: 'Too many files. Maximum is 10 files.',
       });
     }
-  }
-
-  if (error.message === "Only image files are allowed!") {
+    if (error.code === 'LIMIT_UNEXPECTED_FILE') {
+      return res.status(400).json({
+        success: false,
+        message: 'Unexpected field name for file upload. Use "image" for single or "images" for multiple.',
+      });
+    }
+  } else if (error) {
+    console.error('Upload Error:', error.message);
     return res.status(400).json({
       success: false,
       message: error.message,
     });
   }
-
-  next(error);
+  next();
 };
 
 module.exports = {
   uploadSingleImage,
   uploadMultipleImages,
   handleUploadError,
-  uploadsDir,
-  servicesDir,
 };

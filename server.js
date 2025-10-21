@@ -58,29 +58,8 @@ app.use("/api/bookings", bookingRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
 
-// Serve uploaded files statically
-app.use(
-  "/uploads",
-  express.static("uploads", {
-    setHeaders: (res, path) => {
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      res.setHeader("Access-Control-Allow-Methods", "GET");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-    },
-  })
-);
-
-// Serve images from uploads directory with the expected path structure
-app.use(
-  "/images/services",
-  express.static("uploads/services", {
-    setHeaders: (res, path) => {
-      res.setHeader("Access-Control-Allow-Origin", "*");
-      res.setHeader("Access-Control-Allow-Methods", "GET");
-      res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-    },
-  })
-);
+// NOTE: Removed local file serving since we're using Cloudinary
+// All images will be served directly from Cloudinary CDN
 
 // Register article routes with error handling
 try {
@@ -94,6 +73,17 @@ try {
 // app.use("/api/users", userRoutes);
 app.use("/api/payments", paymentRoutes);
 
+// Health check endpoint
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'OK',
+    timestamp: new Date().toISOString(),
+    environment: process.env.NODE_ENV,
+    service: 'Cleaning Management API',
+    storage: 'Cloudinary'
+  });
+});
+
 // Error handling
 app.use(notFoundMiddleware);
 app.use(errorHandlerMiddleware);
@@ -101,14 +91,5 @@ app.use(errorHandlerMiddleware);
 // Start server
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);
-});
-
-
-app.get('/health', (req, res) => {
-  res.status(200).json({
-    status: 'OK',
-    timestamp: new Date().toISOString(),
-    environment: process.env.NODE_ENV,
-    service: 'Cleaning Management API'
-  });
+  console.log(`Cloudinary storage enabled for images`);
 });
