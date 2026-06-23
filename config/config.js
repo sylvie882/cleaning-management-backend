@@ -1,7 +1,7 @@
 require("dotenv").config();
 
 // Validate required environment variables
-const requiredEnvVars = ['MONGO_URI', 'JWT_SECRET', 'EMAIL_USER', 'EMAIL_PASSWORD'];
+const requiredEnvVars = ['MONGO_URI', 'JWT_SECRET', 'EMAIL_HOST', 'EMAIL_USER', 'EMAIL_PASS'];
 const missingEnvVars = requiredEnvVars.filter(envVar => !process.env[envVar]);
 
 if (missingEnvVars.length > 0 && process.env.NODE_ENV === 'production') {
@@ -11,13 +11,13 @@ if (missingEnvVars.length > 0 && process.env.NODE_ENV === 'production') {
 
 const config = {
   // Application
-  appName: "CleanPro Services",
+  appName: "Sylvie Cleaning Services",
   environment: process.env.NODE_ENV || "development",
-  port: process.env.PORT || 5000,
+  port: process.env.PORT || 8000,
 
   // URLs
   frontendUrl: process.env.FRONTEND_URL || "https://www.sylviecleaningservices.com",
-  dashboardUrl: process.env.DASHBOARD_URL || "https://www.sylviecleaningservices.com/dashboard",
+  dashboardUrl: process.env.DASHBOARD_URL || "https://www.sylviecleaningservices.com",
 
   // Database
   database: {
@@ -34,29 +34,32 @@ const config = {
     expiresIn: process.env.JWT_LIFETIME || "30d",
   },
 
-  // Email Configuration - UPDATED WITH FALLBACKS
+  // Email Configuration - cPanel Email
   email: {
-    host: process.env.EMAIL_HOST || "smtp.gmail.com",
+    host: process.env.EMAIL_HOST || "mail.sylviecleaningservices.com",
     port: parseInt(process.env.EMAIL_PORT || "465"),
-    secure: process.env.EMAIL_SECURE === "true" || false, // false for port 587
+    secure: process.env.EMAIL_PORT === "465" || true, // true for port 465
     auth: {
-      user: process.env.EMAIL_USER,
-      pass: process.env.EMAIL_PASSWORD,
+      user: process.env.EMAIL_USER || "hello@sylviecleaningservices.com",
+      pass: process.env.EMAIL_PASS,
     },
+    from: process.env.FROM_EMAIL || "Sylvie Cleaning Services <hello@sylviecleaningservices.com>",
+    notificationEmail: process.env.NOTIFICATION_EMAIL || "sylvieintercleaning@gmail.com",
     connectionTimeout: 60000,
     socketTimeout: 60000,
     greetingTimeout: 30000,
-    retryDelay: 5000,
+    retryDelay: 3000,
     debug: process.env.NODE_ENV !== 'production',
     logger: process.env.NODE_ENV !== 'production',
     pool: true,
-    maxConnections: 3,
+    maxConnections: 5,
     maxMessages: 100,
   },
 
   // Company Email Addresses
-  supportEmail: process.env.SUPPORT_EMAIL || process.env.EMAIL_USER,
-  headOfCleaningEmail: process.env.HEAD_OF_CLEANING_EMAIL || process.env.EMAIL_USER,
+  supportEmail: process.env.SUPPORT_EMAIL || "hello@sylviecleaningservices.com",
+  headOfCleaningEmail: process.env.HEAD_OF_CLEANING_EMAIL || "hello@sylviecleaningservices.com",
+  notificationEmail: process.env.NOTIFICATION_EMAIL || "sylvieintercleaning@gmail.com",
 
   // Payment
   payment: {
@@ -93,9 +96,19 @@ const config = {
 
 // Log email configuration status
 console.log('📧 Email Configuration Status:');
-console.log('   User:', config.email.auth.user ? '✅ Set' : '❌ Missing');
+console.log('   Service:', config.email.auth.user ? '✅ Configured' : '❌ Missing');
+console.log('   User:', config.email.auth.user);
 console.log('   Password:', config.email.auth.pass ? '✅ Set' : '❌ Missing');
 console.log('   Host:', config.email.host);
 console.log('   Port:', config.email.port);
+console.log('   From:', config.email.from);
+console.log('   Notification Email:', config.email.notificationEmail);
+
+// Log missing required variables (non-critical)
+const optionalEnvVars = ['PAYBILL_NUMBER', 'ACCOUNT_NUMBER'];
+const missingOptional = optionalEnvVars.filter(envVar => !process.env[envVar]);
+if (missingOptional.length > 0) {
+  console.log('⚠️ Optional environment variables not set:', missingOptional);
+}
 
 module.exports = config;
