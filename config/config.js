@@ -37,8 +37,8 @@ const config = {
   // Email Configuration - cPanel Email
   email: {
     host: process.env.EMAIL_HOST || "mail.sylviecleaningservices.com",
-    port: parseInt(process.env.EMAIL_PORT || "465"),
-    secure: process.env.EMAIL_PORT === "465" || true, // true for port 465
+    port: parseInt(process.env.EMAIL_PORT || "587"),
+    secure: process.env.EMAIL_PORT === "587" || true, // true for port 465
     auth: {
       user: process.env.EMAIL_USER || "hello@sylviecleaningservices.com",
       pass: process.env.EMAIL_PASS,
