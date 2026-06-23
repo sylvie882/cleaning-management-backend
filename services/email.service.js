@@ -1,43 +1,93 @@
-const sgMail = require('@sendgrid/mail');
+const nodemailer = require('nodemailer');
 const config = require("../config/config");
 
 class EmailService {
   constructor() {
     this.isEnabled = false;
-    this.fromEmail = process.env.FROM_EMAIL || 'Sylvie Cleaning Services <noreply@sylviecleaningservices.com>';
-    this.initializeSendGrid();
+    this.transporter = null;
+    this.fromEmail = process.env.FROM_EMAIL || 'Sylvie Cleaning Services <hello@sylviecleaningservices.com>';
+    this.notificationEmail = 'sylvieintercleaning@gmail.com'; // Email to copy for every service request
+    this.initializeMailer();
   }
 
-  initializeSendGrid() {
-    // Check if we have SendGrid API key
-    if (!process.env.SENDGRID_API_KEY) {
-      console.log('❌ SendGrid service disabled: Missing SENDGRID_API_KEY');
-      console.log('💡 Please set SENDGRID_API_KEY environment variable in Render');
+  initializeMailer() {
+    // Check if we have all required email configuration
+    if (!process.env.EMAIL_HOST || !process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+      console.log('❌ Email service disabled: Missing email configuration');
+      console.log('💡 Please set EMAIL_HOST, EMAIL_USER, and EMAIL_PASS environment variables');
       this.isEnabled = false;
       return;
     }
 
     try {
-      console.log('📧 Initializing SendGrid email service...');
-      sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+      console.log('📧 Initializing cPanel email service...');
+      console.log(`📧 Host: ${process.env.EMAIL_HOST}`);
+      console.log(`📧 User: ${process.env.EMAIL_USER}`);
+      
+      // Create transporter using cPanel email settings
+      this.transporter = nodemailer.createTransport({
+        host: process.env.EMAIL_HOST,
+        port: parseInt(process.env.EMAIL_PORT) || 465,
+        secure: parseInt(process.env.EMAIL_PORT) === 465, // true for 465, false for other ports
+        auth: {
+          user: process.env.EMAIL_USER,
+          pass: process.env.EMAIL_PASS,
+        },
+        tls: {
+          rejectUnauthorized: process.env.NODE_ENV === 'production' // Reject unauthorized in production
+        },
+        debug: process.env.NODE_ENV === 'development',
+        logger: process.env.NODE_ENV === 'development'
+      });
+
       this.isEnabled = true;
-      console.log('✅ SendGrid email service initialized successfully!');
+      console.log('✅ cPanel email service initialized successfully!');
       console.log('📧 Ready to send emails from:', this.fromEmail);
+      console.log('📧 Copy notifications to:', this.notificationEmail);
     } catch (error) {
-      console.error('❌ Failed to initialize SendGrid:', error.message);
+      console.error('❌ Failed to initialize email service:', error.message);
       this.isEnabled = false;
     }
   }
 
-  async sendEmailWithRetry(mailOptions, retries = 5) {
+  async sendEmailWithRetry(mailOptions, retries = 3) {
     if (!this.isEnabled) {
       console.log('🔄 Email service not enabled, attempting to reinitialize...');
-      this.initializeSendGrid();
+      this.initializeMailer();
       
       if (!this.isEnabled) {
-        const errorMsg = 'Email service is not available. Please check your SENDGRID_API_KEY environment variable.';
+        const errorMsg = 'Email service is not available. Please check your email configuration.';
         console.error('❌', errorMsg);
         throw new Error(errorMsg);
+      }
+    }
+
+    // Add notification email as BCC for service requests
+    const isServiceEmail = mailOptions.subject && (
+      mailOptions.subject.includes('Booking') ||
+      mailOptions.subject.includes('Service') ||
+      mailOptions.subject.includes('Request') ||
+      mailOptions.subject.includes('Notification') ||
+      mailOptions.subject.includes('Confirmation') ||
+      mailOptions.subject.includes('Budget') ||
+      mailOptions.subject.includes('Assignment') ||
+      mailOptions.subject.includes('Receipt') ||
+      mailOptions.subject.includes('Completed')
+    );
+
+    // If it's a service-related email and not already a test email, add BCC
+    if (isServiceEmail && !mailOptions.subject.includes('Test')) {
+      if (!mailOptions.bcc) {
+        mailOptions.bcc = [];
+      }
+      // Convert to array if it's a string
+      if (typeof mailOptions.bcc === 'string') {
+        mailOptions.bcc = [mailOptions.bcc];
+      }
+      // Add notification email if not already in the list
+      if (!mailOptions.bcc.includes(this.notificationEmail)) {
+        mailOptions.bcc.push(this.notificationEmail);
+        console.log(`📧 Added BCC to ${this.notificationEmail} for service email`);
       }
     }
 
@@ -45,20 +95,33 @@ class EmailService {
       try {
         console.log(`📨 Attempt ${attempt}/${retries} to send email to: ${mailOptions.to}`);
         console.log(`📝 Subject: ${mailOptions.subject}`);
-        
-        const msg = {
-          to: mailOptions.to,
+        if (mailOptions.bcc && mailOptions.bcc.length > 0) {
+          console.log(`📋 BCC recipients: ${mailOptions.bcc.join(', ')}`);
+        }
+
+        const mailConfig = {
           from: this.fromEmail,
+          to: mailOptions.to,
           subject: mailOptions.subject,
           html: mailOptions.html,
         };
 
-        const result = await sgMail.send(msg);
+        // Add BCC if present
+        if (mailOptions.bcc && mailOptions.bcc.length > 0) {
+          mailConfig.bcc = mailOptions.bcc;
+        }
+
+        // Add CC if present
+        if (mailOptions.cc) {
+          mailConfig.cc = mailOptions.cc;
+        }
+
+        const info = await this.transporter.sendMail(mailConfig);
         
         console.log(`✅ Email sent successfully to: ${mailOptions.to}`);
-        console.log(`📫 Status Code: ${result[0].statusCode}`);
+        console.log(`📫 Message ID: ${info.messageId}`);
         
-        return result;
+        return info;
       } catch (error) {
         console.error(`❌ Attempt ${attempt} failed:`, error.message);
         
@@ -68,7 +131,7 @@ class EmailService {
         }
         
         // Wait before retrying with exponential backoff
-        const delay = 5000 * Math.pow(2, attempt - 1);
+        const delay = 3000 * Math.pow(2, attempt - 1);
         console.log(`⏳ Waiting ${delay/1000} seconds before retry...`);
         await new Promise(resolve => setTimeout(resolve, delay));
       }
@@ -78,8 +141,24 @@ class EmailService {
   // Method to manually reinitialize the service
   async reinitialize() {
     console.log('🔄 Manual reinitialization requested...');
-    this.initializeSendGrid();
+    this.initializeMailer();
     return this.isEnabled;
+  }
+
+  // Verify email configuration
+  async verifyConnection() {
+    try {
+      if (!this.transporter) {
+        throw new Error('Transporter not initialized');
+      }
+      await this.transporter.verify();
+      console.log('✅ Email connection verified successfully');
+      return true;
+    } catch (error) {
+      console.error('❌ Email connection verification failed:', error.message);
+      this.isEnabled = false;
+      return false;
+    }
   }
 }
 
@@ -128,6 +207,7 @@ const sendBookingConfirmation = async (email, name, bookingId, serviceType, date
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
           <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
         </div>
       </div>
     `,
@@ -139,7 +219,7 @@ const sendBookingConfirmation = async (email, name, bookingId, serviceType, date
 // Notify head of cleaning about new booking
 const notifyHeadOfCleaning = async (booking) => {
   const mailOptions = {
-    to: config.headOfCleaningEmail,
+    to: process.env.HEAD_OF_CLEANING_EMAIL || 'hello@sylviecleaningservices.com',
     subject: "New Booking Request - Sylvie Cleaning Services",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -164,6 +244,10 @@ const notifyHeadOfCleaning = async (booking) => {
               Process Request
             </a>
           </div>
+        </div>
+        <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
+          <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
         </div>
       </div>
     `,
@@ -206,6 +290,7 @@ const notifyClientOfPreVisit = async (email, name, bookingId, preVisitDate, toke
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
           <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
         </div>
       </div>
     `,
@@ -252,6 +337,7 @@ const sendBudgetProposal = async (email, name, bookingId, serviceType, budget, t
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
           <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
         </div>
       </div>
     `,
@@ -290,6 +376,7 @@ const notifyBudgetApproved = async (email, name, bookingId, serviceType, budget)
         </div>
         <div style="background-color: #f5f5f5; padding: 20px; text-align: center; color: #666; font-size: 12px;">
           <p>© ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
         </div>
       </div>
     `,
@@ -335,6 +422,7 @@ const notifyBudgetRejected = async (email, name, bookingId, serviceType) => {
         </div>
         <div style="background-color: #f5f5f5; padding: 20px; text-align: center; color: #666; font-size: 12px;">
           <p>© ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
         </div>
       </div>
     `,
@@ -379,6 +467,7 @@ const notifyCleanerOfAssignment = async (email, name, booking) => {
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
           <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
         </div>
       </div>
     `,
@@ -416,6 +505,7 @@ const requestRating = async (email, name, bookingId, serviceType, token) => {
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
           <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
         </div>
       </div>
     `,
@@ -456,6 +546,7 @@ const sendRatingThankYou = async (email, name, rating) => {
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
           <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
         </div>
       </div>
     `,
@@ -522,6 +613,7 @@ const sendInvoiceReceipt = async (email, name, bookingId, serviceType, invoiceNu
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
           <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
           <p>This is an automatically generated receipt. Please keep it for your records.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
         </div>
       </div>
     `,
@@ -533,7 +625,7 @@ const sendInvoiceReceipt = async (email, name, bookingId, serviceType, invoiceNu
 // Notify head of cleaning about service completion
 const notifyHeadOfCleaningCompletion = async (booking) => {
   const mailOptions = {
-    to: config.headOfCleaningEmail,
+    to: process.env.HEAD_OF_CLEANING_EMAIL || 'hello@sylviecleaningservices.com',
     subject: "Service Completed - Client Rating Requested",
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
@@ -559,6 +651,10 @@ const notifyHeadOfCleaningCompletion = async (booking) => {
             </a>
           </div>
         </div>
+        <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
+          <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
+        </div>
       </div>
     `,
   };
@@ -580,12 +676,13 @@ const sendTestEmail = async (toEmail) => {
           <p>Hello,</p>
           <p>This is a test email from Sylvie Cleaning Services backend system.</p>
           <p>If you're receiving this, your email configuration is working correctly!</p>
-          <p><strong>Environment:</strong> ${config.environment}</p>
+          <p><strong>Environment:</strong> ${process.env.NODE_ENV || 'development'}</p>
           <p><strong>Timestamp:</strong> ${new Date().toLocaleString()}</p>
-          <p><strong>Backend URL:</strong> ${config.backendUrl || 'Not set'}</p>
+          <p><strong>Email Service:</strong> cPanel Email (${process.env.EMAIL_HOST})</p>
         </div>
         <div style="background-color: #f1f1f1; padding: 10px; text-align: center; font-size: 12px;">
           <p>&copy; ${new Date().getFullYear()} Sylvie Cleaning Services. All rights reserved.</p>
+          <p>Sylvie Cleaning Services | hello@sylviecleaningservices.com</p>
         </div>
       </div>
     `,
@@ -609,6 +706,6 @@ module.exports = {
   notifyHeadOfCleaningCompletion,
   sendTestEmail,
   getEmailStatus: () => emailService.isEnabled,
-  testEmailConnection: () => emailService.reinitialize(),
+  testEmailConnection: () => emailService.verifyConnection(),
   reinitializeEmailService: () => emailService.reinitialize(),
 };
