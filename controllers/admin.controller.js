@@ -1,6 +1,5 @@
 const Booking = require("../models/booking.model");
 const User = require("../models/user.model"); // Assuming you have a User model
-const Payment = require("../models/payment.model"); // Assuming you have a Payment model
 
 // Get dashboard statistics
 exports.getDashboardStats = async (req, res) => {
@@ -49,18 +48,6 @@ exports.getDashboardStats = async (req, res) => {
     // Total bookings
     const totalBookings = await Booking.countDocuments();
 
-    // Total revenue (from payments)
-    const totalRevenueResult = await Payment.aggregate([
-      {
-        $group: {
-          _id: null,
-          total: { $sum: "$amount" },
-        },
-      },
-    ]);
-    const totalRevenue =
-      totalRevenueResult.length > 0 ? totalRevenueResult[0].total : 0;
-
     // Pending bookings
     const pendingBookings = await Booking.countDocuments({
       status: { $in: ["pending", "pre_visit_scheduled"] },
@@ -103,11 +90,6 @@ exports.getDashboardStats = async (req, res) => {
       .limit(5)
       .select("client.name serviceType status createdAt updatedAt");
 
-    const recentPayments = await Payment.find()
-      .sort({ createdAt: -1 })
-      .limit(5)
-      .select("amount bookingId createdAt");
-
     // Format recent bookings as activities
     const bookingActivities = recentBookings.map((booking) => {
       let message = "";
@@ -132,28 +114,12 @@ exports.getDashboardStats = async (req, res) => {
       };
     });
 
-    // Format recent payments as activities
-    const paymentActivities = recentPayments.map((payment) => {
-      return {
-        id: payment._id,
-        type: "payment",
-        message: `Payment received - $${payment.amount}`,
-        time: getTimeAgo(payment.createdAt),
-      };
-    });
-
-    // Combine and sort activities
-    const allActivities = [...bookingActivities, ...paymentActivities]
-      .sort((a, b) => new Date(b.time) - new Date(a.time))
-      .slice(0, 10); // Take the most recent 10 activities
-
-    // Return formatted dashboard data
+    // Return booking-only dashboard data
     res.status(200).json({
       stats: {
         totalClients: totalClientsCount,
         totalCleaners,
         totalBookings,
-        totalRevenue,
         pendingBookings,
         completedToday,
         activeCleaners,
@@ -324,31 +290,7 @@ exports.getBookingTrends = async (req, res) => {
       },
     ]);
 
-    // Aggregate revenue by date
-    const revenueTrends = await Payment.aggregate([
-      {
-        $match: {
-          createdAt: { $gte: startDate, $lte: endDate },
-        },
-      },
-      {
-        $group: {
-          _id: {
-            $dateToString: { format: groupFormat, date: "$createdAt" },
-          },
-          total: { $sum: "$amount" },
-        },
-      },
-      {
-        $sort: { _id: 1 },
-      },
-    ]);
-
-    res.status(200).json({
-      bookingTrends,
-      completionTrends,
-      revenueTrends,
-    });
+    res.status(200).json({ bookingTrends, completionTrends });
   } catch (error) {
     console.error("Error fetching booking trends:", error);
     res.status(500).json({ message: "Server error", error: error.message });
