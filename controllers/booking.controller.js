@@ -472,18 +472,7 @@ exports.updateCleanerProgress = async (req, res) => {
         booking.serviceType,
         booking.accessToken
       );
-      // await emailService.sendInvoiceReceipt(
-      //   booking.client.email,
-      //   booking.client.name,
-      //   booking._id,
-      //   booking.serviceType,
-      //   "2025001", // Invoice number
-      //   new Date(), // Payment date
-      //   booking.budget, // Amount paid
-      //   "M-Pesa", // Payment method
-      //   [{ description: " Cleaning services" }], // Service details
-      //   booking.accessToken
-      // );
+
     }
 
     res.status(200).json(updatedBooking);
