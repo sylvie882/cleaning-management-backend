@@ -6,62 +6,91 @@ const crypto = require("crypto");
 // Create a new payment (public route for clients)
 exports.createPayment = async (req, res) => {
   try {
-    const {
-      bookingId,
-      amount,
-      paymentMethod,
-      client,
-      billingAddress,
-      breakdown,
-    } = req.body;
+    const { bookingId, paymentMethod } = req.body || {};
 
-    // Verify booking exists
-    const booking = await Booking.findById(bookingId);
-    if (!booking) {
-      return res.status(404).json({ message: "Booking not found" });
+    if (!bookingId || typeof paymentMethod !== "string") {
+      return res.status(400).json({ message: "Booking and payment method are required." });
     }
 
-    // Generate transaction ID
-    const transactionId = crypto.randomBytes(16).toString("hex");
+    const allowedMethods = ["credit_card", "debit_card", "paypal", "stripe", "mpesa", "bank_transfer", "cash"];
+    if (!allowedMethods.includes(paymentMethod)) {
+      return res.status(400).json({ message: "Unsupported payment method." });
+    }
 
-    // Create payment
+    const booking = await Booking.findById(bookingId);
+    if (!booking) {
+      return res.status(404).json({ message: "Booking not found." });
+    }
+
+    // Never trust a browser-supplied amount or customer identity for a payment.
+    // A payment can only be created after staff have approved the booking budget.
+    const approvedAmount = Number(booking.budget);
+    if (booking.status !== "budgeted" || !Number.isFinite(approvedAmount) || approvedAmount <= 0) {
+      return res.status(409).json({
+        message: "Payment is available after your cleaning quotation has been approved.",
+      });
+    }
+
+    const existingPayment = await Payment.findOne({
+      booking: booking._id,
+      status: { $in: ["pending", "processing", "completed"] },
+    });
+    if (existingPayment) {
+      return res.status(409).json({
+        message: "A payment record already exists for this booking.",
+        payment: existingPayment,
+      });
+    }
+
+    const transactionId = crypto.randomBytes(16).toString("hex");
     const payment = new Payment({
-      booking: bookingId,
-      amount,
+      booking: booking._id,
+      amount: approvedAmount,
+      currency: "KES",
       paymentMethod,
-      client,
-      billingAddress,
+      client: {
+        name: booking.client.name,
+        email: booking.client.email,
+        phone: booking.client.phone,
+      },
+      billingAddress: {
+        address: booking.location?.address,
+        city: booking.location?.city,
+        state: booking.location?.state,
+        zipCode: booking.location?.zipCode,
+        country: "Kenya",
+      },
       breakdown: {
-        subtotal: breakdown?.subtotal || amount,
-        tax: breakdown?.tax || 0,
-        discount: breakdown?.discount || 0,
-        serviceFee: breakdown?.serviceFee || 0,
-        total: amount,
+        subtotal: approvedAmount,
+        tax: 0,
+        discount: 0,
+        serviceFee: 0,
+        total: approvedAmount,
       },
       transactionId,
       status: "pending",
-      dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days from now
+      dueDate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
     });
 
     const savedPayment = await payment.save();
-
-    // Update booking with payment reference
     booking.paymentStatus = "pending";
     booking.paymentId = savedPayment._id;
     await booking.save();
 
-    // Populate booking details for response
     const populatedPayment = await Payment.findById(savedPayment._id)
       .populate("booking", "serviceType client location preferredDateTime")
       .populate("createdBy", "name email");
 
-    res.status(201).json({
-      message: "Payment created successfully",
+    return res.status(201).json({
+      message: "Payment record created. Complete payment using the selected payment channel.",
       payment: populatedPayment,
     });
   } catch (error) {
     console.error("Error creating payment:", error);
-    res.status(500).json({ message: "Server error", error: error.message });
+    if (error.name === "CastError") {
+      return res.status(400).json({ message: "Invalid booking ID." });
+    }
+    return res.status(500).json({ message: "Unable to create payment right now." });
   }
 };
 
