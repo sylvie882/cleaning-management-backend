@@ -1,8 +1,9 @@
 require("dotenv").config();
 
 // Validate required environment variables
-const requiredEnvVars = ['MONGO_URI', 'JWT_SECRET', 'EMAIL_HOST', 'EMAIL_USER', 'EMAIL_PASS'];
+const requiredEnvVars = ['JWT_SECRET', 'EMAIL_HOST', 'EMAIL_USER', 'EMAIL_PASS'];
 const missingEnvVars = requiredEnvVars.filter(envVar => !process.env[envVar]);
+if (!process.env.MONGO_URI && !process.env.MONGODB_URI) missingEnvVars.push('MONGO_URI or MONGODB_URI');
 
 if (missingEnvVars.length > 0 && process.env.NODE_ENV === 'production') {
   console.error('❌ Missing required environment variables:', missingEnvVars);
@@ -21,7 +22,7 @@ const config = {
 
   // Database
   database: {
-    uri: process.env.MONGO_URI,
+    uri: process.env.MONGODB_URI || process.env.MONGO_URI,
     options: {
       useNewUrlParser: true,
       useUnifiedTopology: true,
@@ -38,7 +39,7 @@ const config = {
   email: {
     host: process.env.EMAIL_HOST || "mail.sylviecleaningservices.com",
     port: parseInt(process.env.EMAIL_PORT || "587"),
-    secure: process.env.EMAIL_PORT === "587" || true, // true for port 465
+    secure: Number(process.env.EMAIL_PORT || 465) === 465, // TLS is enabled for implicit-TLS port 465
     auth: {
       user: process.env.EMAIL_USER || "hello@sylviecleaningservices.com",
       pass: process.env.EMAIL_PASS,
