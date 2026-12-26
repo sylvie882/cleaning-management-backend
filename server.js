@@ -16,7 +16,9 @@ const configuredOrigins = [
   "http://127.0.0.1:5173",
 ].filter(Boolean);
 const allowedOrigins = new Set(configuredOrigins.flatMap((value) =>
-  value.split(",").map((origin) => origin.trim()).filter(Boolean)
+  value.split(",").map((origin) => {
+    try { return new URL(origin.trim()).origin; } catch { return null; }
+  }).filter(Boolean)
 ));
 
 app.disable("x-powered-by");
