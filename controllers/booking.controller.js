@@ -72,11 +72,7 @@ exports.createBooking = async (req, res) => {
       }
     });
 
-    return res.status(201).json({
-      message: "Booking received. Our team will contact you to confirm.",
-      booking: savedBooking,
-      accessToken,
-    });
+    return res.status(201).json(savedBooking);
   } catch (error) {
     console.error("Error creating booking:", error);
     if (error.name === "ValidationError") {
