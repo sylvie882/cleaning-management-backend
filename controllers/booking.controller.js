@@ -13,7 +13,7 @@ exports.createBooking = async (req, res) => {
       typeof client.name !== "string" ||
       client.name.trim().length < 2 ||
       typeof client.email !== "string" ||
-      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(client.email) ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(client.email.trim()) ||
       typeof client.phone !== "string" ||
       client.phone.trim().length < 7 ||
       typeof serviceType !== "string" ||
