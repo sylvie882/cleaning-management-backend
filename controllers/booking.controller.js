@@ -6,41 +6,83 @@ const User = require("../models/user.model");
 // Create a new public booking
 exports.createBooking = async (req, res) => {
   try {
-    const { client, serviceType, location, preferredDateTime, description } =
-      req.body;
+    const { client, serviceType, location, preferredDateTime, description } = req.body || {};
 
-    // Generate access token for unauthenticated access (for rating and payment)
+    if (
+      !client ||
+      typeof client.name !== "string" ||
+      client.name.trim().length < 2 ||
+      typeof client.email !== "string" ||
+      !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(client.email) ||
+      typeof client.phone !== "string" ||
+      client.phone.trim().length < 7 ||
+      typeof serviceType !== "string" ||
+      !serviceType.trim() ||
+      !location ||
+      typeof location.address !== "string" ||
+      !location.address.trim() ||
+      !preferredDateTime ||
+      Number.isNaN(new Date(preferredDateTime).getTime()) ||
+      new Date(preferredDateTime) <= new Date()
+    ) {
+      return res.status(400).json({
+        message: "Please provide valid contact details, service, address and a future preferred date.",
+      });
+    }
+
     const accessToken = crypto.randomBytes(32).toString("hex");
-
     const newBooking = new Booking({
-      client,
-      serviceType,
-      location,
-      preferredDateTime,
-      description,
+      client: {
+        name: client.name.trim(),
+        email: client.email.trim().toLowerCase(),
+        phone: client.phone.trim(),
+      },
+      serviceType: serviceType.trim(),
+      location: {
+        address: location.address.trim(),
+        city: typeof location.city === "string" ? location.city.trim() : "Nairobi",
+        state: location.state,
+        zipCode: location.zipCode,
+      },
+      preferredDateTime: new Date(preferredDateTime),
+      description: typeof description === "string" ? description.trim().slice(0, 2000) : "",
       status: "pending",
       accessToken,
     });
 
     const savedBooking = await newBooking.save();
 
-    //Send confirmation email to client
-    await emailService.sendBookingConfirmation(
-      client.email,
-      client.name,
-      savedBooking._id,
-      serviceType,
-      preferredDateTime,
-      accessToken
-    );
+    // A mail-provider outage must not turn a successfully saved booking into
+    // a failed response; that caused duplicate customer submissions.
+    const notifications = await Promise.allSettled([
+      emailService.sendBookingConfirmation(
+        savedBooking.client.email,
+        savedBooking.client.name,
+        savedBooking._id,
+        savedBooking.serviceType,
+        savedBooking.preferredDateTime,
+        accessToken
+      ),
+      emailService.notifyHeadOfCleaning(savedBooking),
+    ]);
 
-    // Notify head of cleaning about new booking
-    await emailService.notifyHeadOfCleaning(savedBooking);
+    notifications.forEach((result) => {
+      if (result.status === "rejected") {
+        console.error("Booking notification failed:", result.reason?.message || result.reason);
+      }
+    });
 
-    res.status(201).json(savedBooking);
+    return res.status(201).json({
+      message: "Booking received. Our team will contact you to confirm.",
+      booking: savedBooking,
+      accessToken,
+    });
   } catch (error) {
     console.error("Error creating booking:", error);
-    res.status(500).json({ message: "Server error", error: error.message });
+    if (error.name === "ValidationError") {
+      return res.status(400).json({ message: error.message });
+    }
+    return res.status(500).json({ message: "Unable to create booking right now." });
   }
 };
 
