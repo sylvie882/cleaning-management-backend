@@ -47,6 +47,8 @@ exports.getDashboardStats = async (req, res) => {
     // Total bookings
     const totalBookings = await Booking.countDocuments();
 
+    const completedBookings = await Booking.countDocuments({ status: "completed" });
+
     // Pending bookings
     const pendingBookings = await Booking.countDocuments({
       status: { $in: ["pending", "pre_visit_scheduled"] },
@@ -125,6 +127,7 @@ exports.getDashboardStats = async (req, res) => {
         totalClients: totalClientsCount,
         totalCleaners,
         totalBookings,
+        completedBookings,
         pendingBookings,
         completedToday,
         activeCleaners,
