@@ -73,11 +73,6 @@ const bookingSchema = new mongoose.Schema(
       feedback: String,
       date: Date,
     },
-    paymentStatus: {
-      type: String,
-      enum: ["pending", "partial", "completed"],
-      default: "pending",
-    },
     accessToken: {
       type: String,
     },
