@@ -38,9 +38,8 @@ exports.getDashboardStats = async (req, res) => {
     );
 
     // Total clients (unique clients from bookings)
-    const totalClientsCount = await Booking.distinct(
-      "client.email"
-    ).countDocuments();
+    const distinctClientEmails = await Booking.distinct("client.email");
+    const totalClientsCount = distinctClientEmails.length;
 
     // Total cleaners
     const totalCleaners = await User.countDocuments({ role: "cleaner" });
