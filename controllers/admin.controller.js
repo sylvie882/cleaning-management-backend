@@ -110,8 +110,14 @@ exports.getDashboardStats = async (req, res) => {
         type,
         message,
         time: getTimeAgo(booking.updatedAt || booking.createdAt),
+        sortDate: new Date(booking.updatedAt || booking.createdAt),
       };
     });
+
+    const allActivities = bookingActivities
+      .sort((a, b) => b.sortDate - a.sortDate)
+      .slice(0, 10)
+      .map(({ sortDate, ...activity }) => activity);
 
     // Return booking-only dashboard data
     res.status(200).json({
