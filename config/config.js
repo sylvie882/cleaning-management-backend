@@ -39,7 +39,7 @@ const config = {
   email: {
     host: process.env.EMAIL_HOST || "mail.sylviecleaningservices.com",
     port: parseInt(process.env.EMAIL_PORT || "587"),
-    secure: Number(process.env.EMAIL_PORT || 465) === 465, // TLS is enabled for implicit-TLS port 465
+    secure: Number(process.env.EMAIL_PORT || 587) === 465, // TLS is enabled for implicit-TLS port 465
     auth: {
       user: process.env.EMAIL_USER || "hello@sylviecleaningservices.com",
       pass: process.env.EMAIL_PASS,
