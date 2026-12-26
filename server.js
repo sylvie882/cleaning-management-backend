@@ -44,7 +44,6 @@ const servicesRouter = require("./routes/services.routes");
 const bookingRoutes = require("./routes/booking.routes");
 const adminRoutes = require("./routes/admin.routes");
 const uploadRoutes = require("./routes/upload.routes");
-const paymentRoutes = require("./routes/payment.routes");
 
 let articleRoutes;
 try {
@@ -65,7 +64,6 @@ app.use("/api/bookings", bookingRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/articles", articleRoutes);
-app.use("/api/payments", paymentRoutes);
 
 app.get("/health", (req, res) => {
   const databaseReady = mongoose.connection.readyState === 1;
